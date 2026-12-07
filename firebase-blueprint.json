@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Stores a signed-in contributor's preferred Gemini API settings and selected stock CSV target platforms.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google sign-in.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "preferredModel": {
+          "type": "string",
+          "description": "Selected Gemini model ID.",
+          "enum": [
+            "gemini-4-hydrogen",
+            "gemini-3.1-flash-lite",
+            "gemini-4-neon",
+            "gemini-4-argon"
+          ]
+        },
+        "preferredThinkingLevel": {
+          "type": "string",
+          "description": "Selected Gemini thinking level for speed vs depth.",
+          "enum": ["low", "medium", "high"]
+        },
+        "batchSize": {
+          "type": "integer",
+          "description": "Concurrent image analysis workers (1-10)."
+        },
+        "processingDelayMs": {
+          "type": "integer",
+          "description": "Delay between items/batches in milliseconds (0-10000)."
+        },
+        "keywordLimit": {
+          "type": "integer",
+          "description": "Maximum keywords per asset (5-49)."
+        },
+        "autoRetryCount": {
+          "type": "integer",
+          "description": "Automatic retry attempts on transient errors (0-5)."
+        },
+        "selectedStockSites": {
+          "type": "array",
+          "description": "Selected stock CSV platforms (1-10 entries)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last preference update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "preferredModel",
+        "preferredThinkingLevel",
+        "batchSize",
+        "processingDelayMs",
+        "keywordLimit",
+        "autoRetryCount",
+        "selectedStockSites",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserPreferences"
+      },
+      "description": "Per-user contributor preferences keyed by Firebase Auth UID. No images or PII emails are stored."
+    }
+  }
+}

@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedOwner(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'preferredModel',
+          'preferredThinkingLevel',
+          'batchSize',
+          'processingDelayMs',
+          'keywordLimit',
+          'autoRetryCount',
+          'selectedStockSites',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'preferredModel',
+          'preferredThinkingLevel',
+          'batchSize',
+          'processingDelayMs',
+          'keywordLimit',
+          'autoRetryCount',
+          'selectedStockSites',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && data.preferredModel is string
+        && data.preferredModel in [
+          'gemini-4-hydrogen',
+          'gemini-3.1-flash-lite',
+          'gemini-4-neon',
+          'gemini-4-argon'
+        ]
+        && data.preferredThinkingLevel is string
+        && data.preferredThinkingLevel in ['low', 'medium', 'high']
+        && data.batchSize is int
+        && data.batchSize >= 1
+        && data.batchSize <= 10
+        && data.processingDelayMs is int
+        && data.processingDelayMs >= 0
+        && data.processingDelayMs <= 10000
+        && data.keywordLimit is int
+        && data.keywordLimit >= 5
+        && data.keywordLimit <= 49
+        && data.autoRetryCount is int
+        && data.autoRetryCount >= 0
+        && data.autoRetryCount <= 5
+        && data.selectedStockSites is list
+        && data.selectedStockSites.size() >= 1
+        && data.selectedStockSites.size() <= 10
+        && data.selectedStockSites[0] is string
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow list: if false;
+      allow get: if isValidId(userId) && isVerifiedOwner(userId);
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserPreferences(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'preferredModel',
+          'preferredThinkingLevel',
+          'batchSize',
+          'processingDelayMs',
+          'keywordLimit',
+          'autoRetryCount',
+          'selectedStockSites',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+    }
+  }
+}

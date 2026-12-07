@@ -1,0 +1,6 @@
+{
+  "name": "Fizain Studio CSV Creator",
+  "description": "Generate Adobe Stock titles, descriptions, keywords, and contributor CSV files automatically using Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
