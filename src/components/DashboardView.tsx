@@ -6,7 +6,9 @@ import {
   FileSpreadsheet,
   ShieldCheck,
   SlidersHorizontal,
+  LogIn,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import {
   GEMINI_MODELS,
   STOCK_PLATFORMS,
@@ -22,6 +24,10 @@ interface DashboardViewProps {
   settings: AppSettings;
   health: ServerHealthStatus | null;
   usageStats: SessionUsageStats;
+  user: User | null;
+  authReady: boolean;
+  authLoading: boolean;
+  onGoogleSignIn: () => void;
   onSelectFolderClick: () => void;
   onNavigate: (section: NavSection) => void;
 }
@@ -31,6 +37,10 @@ export function DashboardView({
   settings,
   health,
   usageStats,
+  user,
+  authReady,
+  authLoading,
+  onGoogleSignIn,
   onSelectFolderClick,
   onNavigate,
 }: DashboardViewProps) {
@@ -97,23 +107,37 @@ export function DashboardView({
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={onSelectFolderClick}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-indigo-600"
-            >
-              <FolderOpen className="w-4 h-4" />
-              Select Image Folder
-            </button>
+            {authReady && !user ? (
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={onGoogleSignIn}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-indigo-600"
+              >
+                <LogIn className="w-4 h-4" />
+                {authLoading ? 'Signing in...' : 'Sign in with Google to Start'}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onSelectFolderClick}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-indigo-600"
+                >
+                  <FolderOpen className="w-4 h-4" />
+                  Select Image Folder
+                </button>
 
-            <button
-              type="button"
-              onClick={() => onNavigate('workspace')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-            >
-              Open Image Workspace
-              <ArrowRight className="w-4 h-4 text-slate-400" />
-            </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('workspace')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                >
+                  Open Image Workspace
+                  <ArrowRight className="w-4 h-4 text-slate-400" />
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -124,7 +148,7 @@ export function DashboardView({
               Gemini API Options
             </button>
 
-            {completedCount > 0 && (
+            {user && completedCount > 0 && (
               <button
                 type="button"
                 onClick={() => onNavigate('editor')}
@@ -135,6 +159,12 @@ export function DashboardView({
               </button>
             )}
           </div>
+
+          {authReady && !user && (
+            <p className="mt-4 text-xs text-slate-500">
+              Google Sign-In is required to analyze images with Gemini AI and create stock CSV files.
+            </p>
+          )}
         </div>
       </section>
 

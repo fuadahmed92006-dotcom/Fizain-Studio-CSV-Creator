@@ -16,7 +16,9 @@ import {
   Image as ImageIcon,
   Maximize2,
   FolderOpen,
+  LogIn,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import { ADOBE_STOCK_CATEGORIES } from '../data/adobeCategories';
 import {
   STOCK_PLATFORMS,
@@ -28,6 +30,10 @@ import {
 
 interface MetadataEditorViewProps {
   items: ImageMetadataItem[];
+  user: User | null;
+  authReady: boolean;
+  authLoading: boolean;
+  onGoogleSignIn: () => void;
   keywordLimit: number;
   selectedStockSites: StockSiteId[];
   isProcessing: boolean;
@@ -49,6 +55,10 @@ type FilterTab = 'all' | ImageStatus;
 
 export function MetadataEditorView({
   items,
+  user,
+  authReady,
+  authLoading,
+  onGoogleSignIn,
   keywordLimit,
   selectedStockSites,
   isProcessing,
@@ -180,6 +190,41 @@ export function MetadataEditorView({
       handleAddKeyword(item);
     }
   };
+
+  if (!authReady) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-10 text-center max-w-xl mx-auto">
+        <Loader2 className="w-6 h-6 text-indigo-600 animate-spin mx-auto" />
+        <p className="mt-3 text-sm text-slate-600">Checking Google account session...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-10 sm:p-12 text-center max-w-xl mx-auto">
+        <div className="mx-auto w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <LogIn className="w-6 h-6" />
+        </div>
+        <h2 className="mt-4 font-display text-xl font-semibold text-slate-900">
+          Sign in with Google required
+        </h2>
+        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+          Please sign in with your Google account to review image metadata and download platform
+          CSV files.
+        </p>
+        <button
+          type="button"
+          disabled={authLoading}
+          onClick={onGoogleSignIn}
+          className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+        >
+          <LogIn className="w-4 h-4" />
+          {authLoading ? 'Signing in...' : 'Sign in with Google'}
+        </button>
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (

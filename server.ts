@@ -1,18 +1,78 @@
 import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const IS_PRODUCTION =
+  process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
+
+function initFirebaseAdmin(): boolean {
+  try {
+    const configPath = path.join(__dirname, 'firebase-applet-config.json');
+    if (!fsSync.existsSync(configPath)) return false;
+    const raw = JSON.parse(fsSync.readFileSync(configPath, 'utf8')) as { projectId?: string };
+    const projectId = raw.projectId?.trim();
+    if (!projectId || projectId === 'remixed-project-id') return false;
+    if (!getApps().length) {
+      initializeApp({ projectId });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const FIREBASE_ADMIN_READY = initFirebaseAdmin();
+
+async function requireFirebaseAuth(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  if (!FIREBASE_ADMIN_READY) {
+    res.status(503).json({
+      code: 'AUTH_NOT_CONFIGURED',
+      message: 'Authentication service is not configured on this deployment.',
+    });
+    return;
+  }
+
+  const header = req.headers.authorization;
+  const token =
+    typeof header === 'string' && header.startsWith('Bearer ')
+      ? header.slice(7).trim()
+      : '';
+
+  if (!token) {
+    res.status(401).json({
+      code: 'AUTH_REQUIRED',
+      message: 'Please sign in with Google to analyze images and create CSV files.',
+    });
+    return;
+  }
+
+  try {
+    await getAdminAuth().verifyIdToken(token);
+    next();
+  } catch {
+    res.status(401).json({
+      code: 'AUTH_INVALID',
+      message: 'Your Google sign-in session expired. Please sign in again.',
+    });
+  }
+}
 
 const ALLOWED_MODELS = new Set([
   'gemini-4-hydrogen',
@@ -650,7 +710,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/rasterize-preview', async (req: Request, res: Response) => {
+  app.post('/api/rasterize-preview', requireFirebaseAuth, async (req: Request, res: Response) => {
     const body = req.body as {
       fileBase64?: unknown;
       extension?: unknown;
@@ -691,7 +751,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/analyze-image', async (req: Request, res: Response) => {
+  app.post('/api/analyze-image', requireFirebaseAuth, async (req: Request, res: Response) => {
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({
@@ -765,19 +825,27 @@ async function startServer() {
     }
   });
 
-  if (IS_PRODUCTION) {
-    const distDir = path.resolve(__dirname, 'dist');
+  const distDir = path.resolve(__dirname, 'dist');
+  const serveBuiltDist = () => {
     app.use(express.static(distDir));
     app.get('/{*splat}', (_req: Request, res: Response) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
+  };
+
+  if (IS_PRODUCTION) {
+    serveBuiltDist();
   } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+    try {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } catch {
+      serveBuiltDist();
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {

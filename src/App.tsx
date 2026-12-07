@@ -95,6 +95,7 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
 
   const [items, setItems] = useState<ImageMetadataItem[]>([]);
@@ -153,6 +154,7 @@ export default function App() {
     testFirestoreConnection();
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
+      setAuthReady(true);
       if (nextUser) {
         try {
           const remotePrefs = await loadUserPreferences(nextUser.uid);
@@ -250,6 +252,11 @@ export default function App() {
 
   const ingestFiles = useCallback(
     async (rawFiles: File[]) => {
+      if (!auth.currentUser) {
+        showBanner('error', 'Please sign in with Google to load images and create CSV files.');
+        setActiveSection('workspace');
+        return;
+      }
       setIngestionError(null);
       const supported = rawFiles.filter(isSupportedImageFile);
 
@@ -383,12 +390,20 @@ export default function App() {
       activeAbortControllersRef.current.add(controller);
 
       try {
+        const currentUser = auth.currentUser;
+        if (!currentUser) {
+          throw new Error('Please sign in with Google to analyze images.');
+        }
+        const idToken = await currentUser.getIdToken();
         const { base64, mimeType } = await prepareImageForAnalysis(target.file);
         const currentSettings = settingsRef.current;
 
         const response = await fetch('/api/analyze-image', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
           signal: controller.signal,
           body: JSON.stringify({
             imageBase64: base64,
@@ -411,6 +426,9 @@ export default function App() {
 
         if (!response.ok) {
           const nonRetryable =
+            response.status === 401 ||
+            payload.code === 'AUTH_REQUIRED' ||
+            payload.code === 'AUTH_INVALID' ||
             payload.code === 'API_KEY_INVALID' ||
             payload.code === 'API_KEY_MISSING' ||
             payload.code === 'PERMISSION_DENIED' ||
@@ -461,7 +479,9 @@ export default function App() {
           return;
         }
 
-        if (attempt < maxRetries) {
+        const msgText = err instanceof Error ? err.message : '';
+        const isAuthError = msgText.toLowerCase().includes('sign in with google');
+        if (!isAuthError && attempt < maxRetries) {
           await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
           continue;
         }
@@ -571,6 +591,11 @@ export default function App() {
   );
 
   const handleStartProcessing = () => {
+    if (!user) {
+      showBanner('error', 'Please sign in with Google to analyze images and create CSV files.');
+      return;
+    }
+
     const selectedPending = items
       .filter((i) => i.selected && i.status !== 'completed')
       .map((i) => i.id);
@@ -664,6 +689,11 @@ export default function App() {
   };
 
   const handleExport = async (kind: 'platforms' | 'all', scope: 'completed' | 'selected') => {
+    if (!user) {
+      showBanner('error', 'Please sign in with Google to create and download CSV files.');
+      return;
+    }
+
     const candidates =
       scope === 'selected'
         ? items.filter((i) => i.selected && i.status === 'completed')
@@ -782,19 +812,17 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {!user && (
+            {!user ? (
               <button
                 type="button"
                 disabled={authLoading}
                 onClick={handleGoogleSignIn}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
               >
-                <LogIn className="w-3.5 h-3.5 text-indigo-600" />
-                Sign in with Google
+                <LogIn className="w-4 h-4" />
+                {authLoading ? 'Signing in...' : 'Sign in with Google'}
               </button>
-            )}
-
-            {completedCount > 0 ? (
+            ) : completedCount > 0 ? (
               <button
                 type="button"
                 onClick={() => handleExport('platforms', 'completed')}
@@ -852,7 +880,17 @@ export default function App() {
               settings={settings}
               health={health}
               usageStats={usageStats}
-              onSelectFolderClick={() => folderInputRef.current?.click()}
+              user={user}
+              authReady={authReady}
+              authLoading={authLoading}
+              onGoogleSignIn={handleGoogleSignIn}
+              onSelectFolderClick={() => {
+                if (!user) {
+                  handleGoogleSignIn();
+                  return;
+                }
+                folderInputRef.current?.click();
+              }}
               onNavigate={setActiveSection}
             />
           )}
@@ -861,6 +899,10 @@ export default function App() {
             <ImageWorkspaceView
               items={items}
               settings={settings}
+              user={user}
+              authReady={authReady}
+              authLoading={authLoading}
+              onGoogleSignIn={handleGoogleSignIn}
               isProcessing={isProcessing}
               isPaused={isPaused}
               isIngesting={isIngesting}
@@ -896,6 +938,10 @@ export default function App() {
           {activeSection === 'editor' && (
             <MetadataEditorView
               items={items}
+              user={user}
+              authReady={authReady}
+              authLoading={authLoading}
+              onGoogleSignIn={handleGoogleSignIn}
               keywordLimit={settings.keywordLimit}
               selectedStockSites={settings.selectedStockSites}
               isProcessing={isProcessing}

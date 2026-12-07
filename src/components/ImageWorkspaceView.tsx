@@ -18,7 +18,9 @@ import {
   ArrowRight,
   Download,
   SlidersHorizontal,
+  LogIn,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import {
   GEMINI_MODELS,
   STOCK_PLATFORMS,
@@ -34,6 +36,10 @@ import { formatBytes } from '../utils/imageProcessor';
 interface ImageWorkspaceViewProps {
   items: ImageMetadataItem[];
   settings: AppSettings;
+  user: User | null;
+  authReady: boolean;
+  authLoading: boolean;
+  onGoogleSignIn: () => void;
   isProcessing: boolean;
   isPaused: boolean;
   isIngesting: boolean;
@@ -62,6 +68,10 @@ const ITEMS_PER_PAGE = 48;
 export function ImageWorkspaceView({
   items,
   settings,
+  user,
+  authReady,
+  authLoading,
+  onGoogleSignIn,
   isProcessing,
   isPaused,
   isIngesting,
@@ -150,6 +160,51 @@ export function ImageWorkspaceView({
       : `Download ${
           STOCK_PLATFORMS.find((p) => p.id === settings.selectedStockSites[0])?.name ?? 'CSV'
         } CSV`;
+
+  if (!authReady) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-10 text-center max-w-xl mx-auto">
+        <Loader2 className="w-6 h-6 text-indigo-600 animate-spin mx-auto" />
+        <p className="mt-3 text-sm text-slate-600">Checking Google account session...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-10 sm:p-12 text-center max-w-xl mx-auto">
+        <div className="mx-auto w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <LogIn className="w-6 h-6" />
+        </div>
+        <h2 className="mt-4 font-display text-xl font-semibold text-slate-900">
+          Sign in with Google required
+        </h2>
+        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+          Please sign in with your Google account to select image folders, analyze visuals with
+          Gemini AI, and create stock CSV files.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            disabled={authLoading}
+            onClick={onGoogleSignIn}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+          >
+            <LogIn className="w-4 h-4" />
+            {authLoading ? 'Signing in...' : 'Sign in with Google'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('settings')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-slate-400" />
+            Gemini API &amp; Settings
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

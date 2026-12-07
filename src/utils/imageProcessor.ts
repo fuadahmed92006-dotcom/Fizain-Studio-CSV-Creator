@@ -1,4 +1,5 @@
 import UTIF from 'utif';
+import { auth } from '../firebase';
 
 export const SUPPORTED_IMAGE_EXTENSIONS = new Set([
   'jpg',
@@ -164,9 +165,15 @@ async function rasterizeViaServer(file: File, attempt = 0): Promise<Blob> {
   const extension = getFileExtension(file.name) || 'bin';
 
   try {
+    const token = await auth.currentUser?.getIdToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
     const res = await fetch('/api/rasterize-preview', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ fileBase64, extension }),
     });
 
